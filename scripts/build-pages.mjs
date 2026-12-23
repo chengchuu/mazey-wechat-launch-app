@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import path, { dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import projectConfig from "../project.config.js";
+import { htmlAttributes } from "./html-attributes.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const defaultRoot = path.resolve(__dirname, "..");
@@ -291,11 +292,7 @@ function pageAppShellAssets(html, pageUrl) {
   const assets = new Set();
   for (const match of html.matchAll(/<(link|script|use)\b[^>]*>/gi)) {
     const tagName = match[1].toLowerCase();
-    const attributes = Object.fromEntries(
-      [ ...match[0].matchAll(/([:\w-]+)(?:=["']([^"']*)["'])?/g) ].map(
-        (attribute) => [ attribute[1].toLowerCase(), attribute[2] ?? "" ],
-      ),
-    );
+    const attributes = htmlAttributes(match[0]);
     if (
       tagName === "link" &&
       !String(attributes.rel)

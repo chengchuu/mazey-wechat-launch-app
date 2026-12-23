@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Script } from "node:vm";
 import projectConfig from "../project.config.js";
 import { pageAppShellAssets } from "./build-pages.mjs";
+import { htmlAttributes } from "./html-attributes.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const defaultRoot = path.resolve(__dirname, "..");
@@ -62,15 +63,6 @@ function pngDimensions(file) {
     width,
     height,
   };
-}
-
-function htmlAttributes(tag) {
-  return Object.fromEntries(
-    [ ...tag.matchAll(/([:\w-]+)(?:=["']([^"']*)["'])?/g) ].map((match) => [
-      match[1].toLowerCase(),
-      match[2] ?? "",
-    ]),
-  );
 }
 
 function jpegDimensions(file) {

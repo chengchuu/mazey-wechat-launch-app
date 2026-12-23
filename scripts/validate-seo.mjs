@@ -4,6 +4,7 @@ import {
 import path, { dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import projectConfig from "../project.config.js";
+import { htmlAttributes as attributes } from "./html-attributes.mjs";
 import { jpegDimensions, pngDimensions } from "./validate-pwa.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -36,15 +37,6 @@ function fail(message) {
 
 function matches(html, expression) {
   return [ ...html.matchAll(expression) ];
-}
-
-function attributes(tag) {
-  return Object.fromEntries(
-    matches(tag, /([:\w-]+)(?:=["']([^"']*)["'])?/g).map((item) => [
-      item[1].toLowerCase(),
-      item[2] ?? "",
-    ]),
-  );
 }
 
 function attribute(html, tag, name, value) {
@@ -145,10 +137,8 @@ function validateHeadingOrder(label, html) {
 }
 
 function validateJsonLd(label, html, expectedUrl) {
-  const blocks = matches(
-    html,
-    /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
-  );
+  const blocks = matches(html, /(<script\b[^>]*>)([\s\S]*?)<\/script>/gi)
+    .filter((block) => attributes(block[1]).type === "application/ld+json");
   if (blocks.length !== 1) {
     fail(
       `${label}: expected exactly one JSON-LD block, found ${blocks.length}`,
@@ -156,7 +146,7 @@ function validateJsonLd(label, html, expectedUrl) {
     return;
   }
   try {
-    const data = JSON.parse(blocks[0][1]);
+    const data = JSON.parse(blocks[0][2]);
     if (data.url !== expectedUrl)
       fail(`${label}: JSON-LD url must be ${expectedUrl}`);
   } catch (error) {
@@ -412,7 +402,10 @@ function validatePage({
   validateThemeToggle(label, html);
   if (
     requireNavigationToggle &&
-    !/<button\b[^>]*aria-expanded="false"[^>]*data-nav-toggle/.test(html)
+    !matches(html, /<button\b[^>]*>/gi).some((match) => {
+      const button = attributes(match[0]);
+      return button["aria-expanded"] === "false" && Object.hasOwn(button, "data-nav-toggle");
+    })
   )
     fail(`${label}: missing collapsed mobile navigation control`);
   return {

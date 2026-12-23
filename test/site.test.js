@@ -91,6 +91,22 @@ test("central config derives stable package and Pages identity", () => {
   );
 });
 
+test("npm publication uses trusted publishing on release branch pushes", () => {
+  const workflow = fs.readFileSync(
+    path.resolve(__dirname, "../.github/workflows/publish.yml"),
+    "utf8",
+  );
+
+  expect(workflow).toMatch(/push:\s*\n\s+branches:\s*\n\s+- 'release\/v\*'/);
+  expect(workflow).toMatch(
+    /permissions:\s*\n\s+contents: read\s*\n\s+id-token: write/,
+  );
+  expect(workflow).toContain("pnpm install --frozen-lockfile");
+  expect(workflow).toContain("npm install --global npm@11.18.0");
+  expect(workflow).toContain("npm publish --access public");
+  expect(workflow).not.toMatch(/NPM_TOKEN|NODE_AUTH_TOKEN/);
+});
+
 test("theme buttons use the compact circular visual contract", () => {
   const css = fs.readFileSync(
     path.resolve(__dirname, "../site/site.css"),
@@ -361,6 +377,28 @@ function runSiteScript(script) {
     },
   );
 }
+
+test("Pages recognizes quoted and unquoted attributes in generated HTML", () => {
+  const result = runSiteScript(`
+    import assert from 'node:assert/strict';
+    import { htmlAttributes } from './scripts/html-attributes.mjs';
+    import { pageAppShellAssets } from './scripts/build-pages.mjs';
+    import project from './project.config.js';
+    assert.deepEqual(htmlAttributes('<link REL=stylesheet href="/assets/test.css?x=1" data-empty hidden>'), {
+      rel: 'stylesheet', href: '/assets/test.css?x=1', 'data-empty': '', hidden: ''
+    });
+    assert.deepEqual(htmlAttributes("<a href = '/hello world' title='name=description'>"), {
+      href: '/hello world', title: 'name=description'
+    });
+    const html = '<link rel=stylesheet href=' + project.site.basePath + 'assets/shared.css><script src=' + project.site.basePath + 'assets/home.js></script>';
+    assert.deepEqual(pageAppShellAssets(html, project.site.url), [
+      project.site.basePath + 'assets/home.js',
+      project.site.basePath + 'assets/shared.css'
+    ]);
+  `);
+  expect(result.stderr).toBe("");
+  expect(result.status).toBe(0);
+});
 
 test("website builds use the six supplied raster assets and matching metadata", () => {
   const project = require("../project.config");

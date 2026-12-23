@@ -204,6 +204,6 @@ checks that could not run, especially when Node.js 22 or dependencies are unavai
 Pull requests to `main` run the full preview pipeline on Node.js 22. Pushes to `main` and
 `release/v*` build, validate, and deploy the Pages artifact; manual Pages runs are also supported.
 Only pushes to `release/v*` run the npm workflow, which installs from the lockfile, lints, builds,
-tests, and publishes with `NPM_TOKEN`. Treat changes to release branches,
+tests, and publishes to npm using trusted publishing. Treat changes to release branches,
 `.github/workflows/publish.yml`, package identity, versioning, and release scripts as
 release-sensitive. Never push or publish as an implicit part of routine contributor work.
