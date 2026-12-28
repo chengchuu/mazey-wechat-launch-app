@@ -25,8 +25,6 @@ declare global {
     wx: any;
     mazey: any;
     sha1: any;
-    $: any;
-    jQuery: any;
   }
 }
 

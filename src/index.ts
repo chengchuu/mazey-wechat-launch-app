@@ -3,8 +3,10 @@ import {
   generateRndNum,
   addStyle,
   getQueryParam,
+  hideElements,
+  showElements,
+  escapeHtmlAttribute,
 } from "mazey";
-import $ from "jquery";
 import sha1 from "js-sha1";
 
 export interface UpdateTimelineShareDataOptions {
@@ -63,6 +65,7 @@ export interface retVal {
 
 export interface LaunchAppOptions {
   weixinJsSdkTicket?: string;
+  /** Standard CSS selector. Invalid selectors log an error and skip rendering. */
   launchContainerQuery?: string;
   genTagPrefixStr?: string;
   launchShowWeixinToBrowserImgUrl?: string;
@@ -95,6 +98,7 @@ export interface LaunchAppOptions {
 
 type DefaultOptions = { [K in keyof LaunchAppOptions]-?: LaunchAppOptions[K] };
 
+const defaultButtonClass = "mazey-launch-app-inner-btn";
 // Defaults intentionally persist across factory calls.
 const defaultOptions: DefaultOptions = {
   weixinJsSdkTicket: "",
@@ -107,7 +111,7 @@ const defaultOptions: DefaultOptions = {
   openPlatformMobileAppId: "",
   genTagPrefixStr: "mazey-launch-app-btn-prefix-",
   launchShowWeixinToBrowserClassName: "mazey-launch-app-wx-to-browser",
-  launchBtnClassName: "mazey-launch-app-inner-btn",
+  launchBtnClassName: defaultButtonClass,
   launchBtnStyle: "", // 'top:0;right:0;bottom:0;left:0;' +
   launchBtnText: "Launch App <br /><br /><br />",
   launchErrorLink: "",
@@ -124,6 +128,20 @@ const defaultOptions: DefaultOptions = {
   launchBtnClick: () => undefined,
   launchReady: () => undefined,
 };
+
+function launchAttribute(element: Element, name: string) {
+  const local = element.getAttribute(name);
+  if (local) return local;
+  for (
+    let parent = element.parentElement;
+    parent;
+    parent = parent.parentElement
+  ) {
+    const value = parent.getAttribute(name);
+    if (value !== null) return value;
+  }
+  return null;
+}
 
 /**
  * Launch App
@@ -143,6 +161,7 @@ export default (options: LaunchAppOptions = defaultOptions): retVal => {
     launchBtnStyle,
     launchBtnText,
     launchErrorLink,
+    extInfo,
     wexinServiceAccountAppId,
     openPlatformMobileAppId,
     canContinuousUpdating,
@@ -158,7 +177,7 @@ export default (options: LaunchAppOptions = defaultOptions): retVal => {
     launchBtnClick,
     launchReady,
   } = _options;
-  let { serviceAccountAppId, extInfo } = _options;
+  let { serviceAccountAppId } = _options;
   const LaunchCon = genCustomConsole("LaunchCon:", {
     isClosed: isConClosed,
   });
@@ -214,30 +233,120 @@ export default (options: LaunchAppOptions = defaultOptions): retVal => {
   };
   window.LAUNCH_APP_SHARE_TIMELINE = LAUNCH_APP_SHARE_TIMELINE;
   window.LAUNCH_APP_SHARE_APP_MESSAGE = LAUNCH_APP_SHARE_APP_MESSAGE;
-  const genLaunchBtn = (content = "", extStyle = "", tagName = "button") => {
-    const str =
-      `<style>.${launchBtnClassName}{` +
-      "opacity: 0;" +
-      "width: 100%;" +
-      "height: 100%;" +
-      "backgroud: transparent;" +
-      "color: #300f54;" +
-      "border: none;" +
-      "box-sizing: border-box;" +
-      "text-align: center;" +
-      "vertical-align: middle;" +
-      launchBtnStyle +
-      extStyle +
-      "}</style>" +
-      `<${tagName} class="${launchBtnClassName}"` +
-      (content && tagName === "button" ? ` onclick="${content}"` : "") +
-      (content && tagName === "a" ? ` target="_self" href="${content}"` : "") +
-      ">" +
-      launchBtnText +
-      `</${tagName}>`;
-    return str;
-  };
-  const launchBtn = genLaunchBtn();
+
+  let invalidSelector = false;
+  function launchContainers() {
+    if (!launchContainerQuery?.trim() || invalidSelector) return [];
+    try {
+      return document.querySelectorAll(launchContainerQuery);
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "SyntaxError")) {
+        throw error;
+      }
+      invalidSelector = true;
+      console.error(
+        "Launch App: invalid launchContainerQuery",
+        launchContainerQuery,
+      );
+      return [];
+    }
+  }
+
+  const buttonClass = launchBtnClassName?.trim() || defaultButtonClass;
+  const buttonClasses = buttonClass.split(/\s+/);
+  const buttonSelector = buttonClasses
+    .map((name) =>
+      /^[a-zA-Z_][\w-]*$/.test(name)
+        ? `.${name}`
+        : `[class~="${name.replace(/["\\]/g, "\\$&")}"]`,
+    )
+    .join("");
+  const buttonStyle = (extra = "") =>
+    `${buttonSelector}{` +
+    "opacity:0;width:100%;height:100%;background:transparent;" +
+    "color:#300f54;border:none;box-sizing:border-box;" +
+    "text-align:center;vertical-align:middle;" +
+    launchBtnStyle +
+    (extra ? ";" + extra : "") +
+    "}";
+
+  const classPrefix = "mazey-launch-app-tag-";
+  const tagPrefix = genTagPrefixStr + classPrefix;
+
+  function renderLaunchTags(appId: string) {
+    const containers = launchContainers();
+    if (!containers.length) return;
+
+    // Existing tags stay with their containers even when list indices change.
+    const claimed = new Set<string>();
+    const buttons = Array.from(containers, (container) => {
+      const key = launchAttribute(container, "data-launch-app-key")?.trim();
+      const rendered = Array.from(container.children).some(
+        (child) => child.localName === "wx-open-launch-app",
+      );
+      if (rendered && key) claimed.add(key);
+      return { container, key, rendered };
+    });
+    const reserved = new Set(buttons.map(({ key }) => key));
+    let nextIndex = 0;
+    buttons.forEach(({ container, key, rendered }, index) => {
+      if (rendered || (key && claimed.has(key))) return;
+      if (key) claimed.add(key);
+
+      let suffix = key?.replace(/\s/g, encodeURIComponent);
+      if (!suffix || document.getElementById(tagPrefix + suffix)) {
+        nextIndex = Math.max(index, nextIndex);
+        while (
+          reserved.has(String(nextIndex)) ||
+          document.getElementById(tagPrefix + nextIndex)
+        ) {
+          nextIndex++;
+        }
+        suffix = String(nextIndex++);
+      }
+      const className = classPrefix + suffix;
+
+      const info =
+        launchAttribute(container, "data-launch-app-ext-info") || extInfo;
+      const errorLink =
+        launchAttribute(container, "data-launch-app-error-link") ||
+        launchErrorLink;
+      const tag = document.createElement("wx-open-launch-app");
+      tag.id = genTagPrefixStr + className;
+      tag.setAttribute("appid", appId);
+      tag.setAttribute("extinfo", info);
+      tag.style.cssText =
+        "z-index:99;position:absolute;width:100%;height:100%;opacity:1;background:transparent;overflow:hidden;left:0;";
+      const template = document.createElement("script");
+      template.type = "text/wxtag-template";
+      template.textContent =
+        `<style>${buttonStyle()}</style>` +
+        `<button class="${escapeHtmlAttribute(buttonClass)}">${launchBtnText}</button>`;
+      tag.appendChild(template);
+
+      tag.addEventListener("ready", (event) =>
+        LaunchCon.log("ready event", event),
+      );
+      tag.addEventListener("launch", (event) => {
+        LaunchCon.log("launch event", event);
+        const { detail } = event as CustomEvent;
+        if (detail?.extInfo) LaunchCon.log("launch extInfo", detail.extInfo);
+      });
+      tag.addEventListener("error", (event: Event) => {
+        LaunchCon.error((event as CustomEvent).detail);
+        document
+          .querySelectorAll<HTMLElement>("wx-open-launch-app[id]")
+          .forEach((item) => {
+            if (item.id.startsWith(tagPrefix)) item.style.display = "none";
+          });
+        if (canShowWeixinToBrowser) launchShowWeixinToBrowser();
+        if (errorLink) location.href = errorLink;
+      });
+      tag.addEventListener("click", () => launchBtnClick?.());
+      container.classList.add(className);
+      container.appendChild(tag);
+    });
+  }
 
   function renderWXOpenLaunchApp(
     serviceAccountAppId = "",
@@ -300,132 +409,9 @@ export default (options: LaunchAppOptions = defaultOptions): retVal => {
           }
           window.LAUNCH_APP_READY = true;
           launchReady && launchReady();
-          const batchGenerateWxTag = () => {
-            const containers = $(launchContainerQuery);
-            LaunchCon.log(
-              "containers",
-              launchContainerQuery,
-              containers,
-              containers.length,
-            );
-            if (containers.length > 0) {
-              containers.each(function (index: number, el: any) {
-                // Key
-                let key = $(el).attr("data-launch-app-key");
-                if (!key) {
-                  const keyEle = $(el).parents("[data-launch-app-key]:eq(0)");
-                  if (keyEle.length > 0) {
-                    key = keyEle.attr("data-launch-app-key");
-                    LaunchCon.log("keyEle", keyEle, key);
-                  }
-                }
-                if (!key) {
-                  key = String(index);
-                }
-                const positionDomClass = `mazey-launch-app-tag-${key}`;
-                const tag = $(`.${positionDomClass} wx-open-launch-app`);
-                // Ext Info
-                let eleExtInfo = $(el).attr("data-launch-app-ext-info");
-                if (!eleExtInfo) {
-                  const eleExtInfoEle = $(el).parents(
-                    "[data-launch-app-ext-info]:eq(0)",
-                  );
-                  if (eleExtInfoEle.length > 0) {
-                    eleExtInfo = eleExtInfoEle.attr("data-launch-app-ext-info");
-                    LaunchCon.log(
-                      "eleExtInfoEle parents",
-                      eleExtInfoEle,
-                      eleExtInfo,
-                    );
-                  }
-                }
-                if (eleExtInfo) {
-                  extInfo = eleExtInfo;
-                }
-                // Error Link
-                let eleErrorLink = $(el).attr("data-launch-app-error-link");
-                if (!eleErrorLink) {
-                  const eleErrorLinkEle = $(el).parents(
-                    "[data-launch-app-error-link]:eq(0)",
-                  );
-                  if (eleErrorLinkEle.length > 0) {
-                    eleErrorLink = eleErrorLinkEle.attr(
-                      "data-launch-app-error-link",
-                    );
-                    LaunchCon.log(
-                      "eleErrorLinkEle parents",
-                      eleErrorLinkEle,
-                      eleErrorLink,
-                    );
-                  }
-                }
-                let realErrorLink = launchErrorLink;
-                if (eleErrorLink) {
-                  realErrorLink = eleErrorLink;
-                }
-                const genTag = (positionDomClass: string) => {
-                  const prefix = genTagPrefixStr;
-                  const positionDomId = prefix + positionDomClass;
-                  const tagStr =
-                    "<wx-open-launch-app" +
-                    " id='" +
-                    positionDomId +
-                    "' appid='" +
-                    openPlatformMobileAppId +
-                    `' extinfo='${extInfo}` +
-                    "'" +
-                    " style='z-index:99;position:absolute;width:100%;height:100%;opacity:1;background:transparent;overflow:hidden;left:0;'" +
-                    ">" +
-                    "<script type='text/wxtag-template'>" +
-                    launchBtn +
-                    "</script>" +
-                    "</wx-open-launch-app>";
-                  $("." + positionDomClass + ":eq(0)").append(tagStr);
-                  const mazeyLaunchBtn = document.getElementById(positionDomId);
-                  if (mazeyLaunchBtn) {
-                    mazeyLaunchBtn.addEventListener("ready", function (e) {
-                      // Ready
-                      LaunchCon.log("ready event", e);
-                    });
-                    mazeyLaunchBtn.addEventListener(
-                      "launch",
-                      function (e: any) {
-                        // Launch
-                        LaunchCon.log("launch event", e);
-                        if (e.detail && e.detail.extInfo) {
-                          LaunchCon.log("launch extInfo", e.detail.extInfo);
-                        }
-                      },
-                    );
-                    mazeyLaunchBtn.addEventListener("error", function (e: any) {
-                      // Error
-                      LaunchCon.error(e.detail);
-                      // Prefix
-                      $("[id^='" + prefix + "']").hide();
-                      if (canShowWeixinToBrowser) {
-                        launchShowWeixinToBrowser();
-                      }
-                      if (realErrorLink) {
-                        LaunchCon.log("realErrorLink", realErrorLink);
-                        location.href = realErrorLink;
-                      }
-                    });
-                    mazeyLaunchBtn.addEventListener("click", function (e) {
-                      LaunchCon.log("click event", e);
-                      launchBtnClick && launchBtnClick();
-                    });
-                  }
-                };
-                if (tag.length === 0) {
-                  $(el).addClass(positionDomClass);
-                  LaunchCon.log("success:", positionDomClass);
-                  genTag(positionDomClass);
-                }
-              });
-            }
-          };
-          batchGenerateWxTag();
-          batchGenerateWxTagFn = batchGenerateWxTag;
+          batchGenerateWxTagFn = () =>
+            renderLaunchTags(openPlatformMobileAppId);
+          batchGenerateWxTagFn();
         });
         wx.error(function (res: any) {
           LaunchCon.error(res);
@@ -438,6 +424,7 @@ export default (options: LaunchAppOptions = defaultOptions): retVal => {
   }
 
   function launchShowWeixinToBrowser() {
+    if (!document.body) return;
     const styleStr =
       ".mazey-launch-app-mask{" +
       "position:fixed;" +
@@ -467,24 +454,29 @@ export default (options: LaunchAppOptions = defaultOptions): retVal => {
     addStyle(styleStr, {
       id: "mazey-launch-app-mask-style",
     });
+    const selector = ".mazey-launch-app-mask";
     if (!window.LAUNCH_APP_HIDE_WEIXIN_BROWSER) {
-      window.LAUNCH_APP_HIDE_WEIXIN_BROWSER = function () {
-        $(".mazey-launch-app-mask").hide();
+      window.LAUNCH_APP_HIDE_WEIXIN_BROWSER = () => {
+        hideElements(selector);
       };
     }
-    if ($(".mazey-launch-app-mask").length === 0) {
-      $("body").append(
-        "<div class='mazey-launch-app-mask' onclick='window.LAUNCH_APP_HIDE_WEIXIN_BROWSER()'>" +
-          "<img " +
-          `class='mazey-launch-app-img ${launchShowWeixinToBrowserClassName}' ` +
-          `src='${launchShowWeixinToBrowserImgUrl}' ` +
-          "alt='Launch App' " +
-          "/>" +
-          "</div>",
-      );
-    } else {
-      $(".mazey-launch-app-mask").show();
+    const masks = document.querySelectorAll(selector);
+    if (masks.length) {
+      showElements(masks);
+      return;
     }
+
+    const mask = document.createElement("div");
+    mask.className = "mazey-launch-app-mask";
+    mask.addEventListener("click", () =>
+      window.LAUNCH_APP_HIDE_WEIXIN_BROWSER?.(),
+    );
+    const image = document.createElement("img");
+    image.className = `mazey-launch-app-img ${launchShowWeixinToBrowserClassName}`;
+    image.src = launchShowWeixinToBrowserImgUrl;
+    image.alt = "Launch App";
+    mask.appendChild(image);
+    document.body.appendChild(mask);
   }
 
   function renderWeixinLaunchTemplate() {
@@ -525,39 +517,27 @@ export default (options: LaunchAppOptions = defaultOptions): retVal => {
     if (canContinuousUpdating && window.LAUNCH_APP_LOAD && canLaunchApp(data)) {
       batchGenerateWxTagFn();
     }
-    // Failback
     if (canFireErrorLinkDirectly()) {
-      const containers = $(launchContainerQuery);
-      if (containers.length > 0) {
-        containers.each(function (index: number, el: any) {
-          const c = $(el).children("." + launchBtnClassName);
-          if (c && c.length) {
-            return;
-          }
-          // Error Link
-          let eleErrorLink = $(el).attr("data-launch-app-error-link");
-          if (!eleErrorLink) {
-            const eleErrorLinkEle = $(el).parents(
-              "[data-launch-app-error-link]:eq(0)",
-            );
-            if (eleErrorLinkEle.length > 0) {
-              eleErrorLink = eleErrorLinkEle.attr("data-launch-app-error-link");
-            }
-          }
-          if (
-            eleErrorLink &&
-            typeof eleErrorLink === "string" &&
-            eleErrorLink.length
-          ) {
-            const launchBtn = genLaunchBtn(
-              eleErrorLink,
-              "position:absolute;left:0;z-index:999;",
-              "a",
-            );
-            $(el).append(launchBtn);
-          }
-        });
-      }
+      launchContainers().forEach((container) => {
+        const hasButton = Array.from(container.children).some((child) =>
+          buttonClasses.every((name) => child.classList.contains(name)),
+        );
+        if (hasButton) return;
+        const href = launchAttribute(container, "data-launch-app-error-link");
+        if (!href) return;
+
+        const style = document.createElement("style");
+        style.textContent = buttonStyle(
+          "position:absolute;left:0;z-index:999;",
+        );
+        const link = document.createElement("a");
+        link.className = buttonClass;
+        link.target = "_self";
+        link.setAttribute("href", href);
+        link.innerHTML = launchBtnText;
+        container.appendChild(style);
+        container.appendChild(link);
+      });
     }
   }
 
