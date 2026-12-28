@@ -22,7 +22,7 @@ const banner =
   ` * (c) 2018-${new Date().getFullYear()} Cheng\n` +
   " * Released under the MIT License.\n" +
   " */";
-const runtimeDependencies = [ "mazey", "jquery", "js-sha1" ];
+const runtimeDependencies = [ "mazey", "js-sha1" ];
 
 const cleanLib = () => ({
   name: "clean-lib",
