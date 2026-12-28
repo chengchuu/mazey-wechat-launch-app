@@ -63,7 +63,7 @@ app.start({});
     style="z-index: 99; position: absolute; width: 100%; height: 100%; opacity: 1; background: transparent; overflow: hidden; left: 0;"
   >
     <script type="text/wxtag-template">
-      <style>.mazey-launch-app-inner-btn { opacity: 0; width: 100%; height: 100%; backgroud: transparent; color: #300f54; border: none; box-sizing: border-box; text-align: center; vertical-align: middle; }</style>
+      <style>.mazey-launch-app-inner-btn { opacity: 0; width: 100%; height: 100%; background: transparent; color: #300f54; border: none; box-sizing: border-box; text-align: center; vertical-align: middle; }</style>
       <button class="mazey-launch-app-inner-btn">Launch App <br /><br /><br /></button>
     </script>
   </wx-open-launch-app>
@@ -103,12 +103,16 @@ app.start({});
 | 参数                      | 说明                                                                                                                                                           | 类型   | 值                                             |
 | :------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----- | :--------------------------------------------- |
 | `weixinJsSdkTicket`       | [jsapi_ticket](https://developers.weixin.qq.com/doc/offiaccount/OA_Web_Apps/JS-SDK.html#62) 公众号用于调用微信 JS 接口的临时票据                               | string | （必填）例如：`bxLdikRXVb`                     |
-| `launchContainerQuery`    | [selectors](https://developer.mozilla.org/zh-CN/docs/Web/CSS/CSS_Selectors) 有效的 CSS 选择器字符串，通常是填充按钮的父容器                                    | string | （必填）例如：`.example-btn`, `#example-btn`   |
+| `launchContainerQuery`    | [selectors](https://developer.mozilla.org/zh-CN/docs/Web/CSS/CSS_Selectors) 有效的 CSS 选择器字符串，通常是填充按钮的父容器                                    | string | （可选）默认值：`.mazey-launch-app-selector`  |
 | `serviceAccountAppId`     | 公众号的唯一标识 AppId                                                                                                                                         | string | （必填）例如：`wx123`                          |
 | `openPlatformMobileAppId` | 开放平台内所需跳转的移动应用的 AppId                                                                                                                           | string | （可选）例如：`wx456`                          |
 | `extInfo`                 | [extinfo](https://developers.weixin.qq.com/doc/offiaccount/OA_Web_Apps/Wechat_Open_Tag.html#%E8%B7%B3%E8%BD%ACAPP%EF%BC%9Awx-open-launch-app) 跳转所需额外信息 | string | （可选）例如：`example://example/example`      |
 | `launchBtnStyle`          | 按钮内联样式                                                                                                                                                   | string | （可选）例如：`top:0;right:0;bottom:0;left:0;` |
 | `launchBtnText`           | 按钮文字                                                                                                                                                       | string | （可选）例如：`打开 App`                       |
+
+无需引入 jQuery。`launchContainerQuery` 仅支持浏览器原生的 CSS 选择器，不支持 `:eq(0)`、`:visible` 等 jQuery 扩展。选择器无效时，控制台会报错，并跳过开放标签和备用链接的渲染，不影响微信 JS-SDK 初始化和分享功能。传入空字符串或未匹配到元素时，不渲染也不报错。
+
+每个容器独立读取 `data-launch-app-ext-info`。如果该属性为空或不存在，则查找最近的带有该属性的祖先元素；若仍无有效值，则使用配置中的 `extInfo`。
 
 ### 方法
 

@@ -23,6 +23,7 @@ unless the user explicitly asks.
   Keep these declarations synchronized with public methods and `window.LAUNCH_APP_*` globals.
 - `test/type.test.js`: Jest smoke tests for generated package entries and declarations.
 - `test/share.test.js`: deterministic share API tests against the generated CommonJS entry.
+- `test/launch.test.js`: jsdom tests for launch tags, selectors, updates, and fallback behavior.
 - `test/site.test.js`: regression tests for project identity, Playground validation, the mock
   WeChat SDK, theme behavior, and TypeDoc Pages transformation.
 - `examples/`: crawlable Playground source that exercises the public root API with a local WeChat
@@ -94,14 +95,18 @@ that mock the browser must create `window`, `document`, `location`, and `window.
   debug behavior, sharing, and fallback behavior.
 - `start(data)` and `update(data)` pass application state only to `canLaunchApp(data)`; other runtime
   values come from the factory options, browser globals, URL, or matched DOM elements.
-- A container's `data-launch-app-key` determines its generated CSS class and tag ID. If absent, the
-  loop index is used. Values may be inherited from the nearest matching ancestor.
+- A container's `data-launch-app-key` can be inherited from its nearest matching ancestor.
+  Duplicate keys share one tag. Unkeyed containers use their index or the next available number
+  if it conflicts with a key or existing ID. Updates keep existing tags on their containers.
 - `data-launch-app-ext-info` overrides `extInfo` for a matched container, and
   `data-launch-app-error-link` overrides `launchErrorLink`. Both attributes may also be inherited
   from an ancestor.
-- `mazey` provides logging, nonce generation, style injection, and query parsing; `jquery` handles
-  DOM lookup and mutation; `js-sha1` signs the JS-SDK configuration string.
-- CJS and ESM builds leave `mazey`, `jquery`, `js-sha1`, and injected `core-js` modules external for
+- Native DOM APIs handle launch tags, fallback links, and the overlay. `launchContainerQuery`
+  accepts standard CSS selectors only. Invalid selectors log an error and skip rendering;
+  empty strings and unmatched selectors are silent. SDK setup and sharing remain independent.
+- `mazey` provides logging, nonce generation, style injection, overlay visibility, and query parsing;
+  `js-sha1` signs the JS-SDK configuration string.
+- CJS and ESM builds leave `mazey`, `js-sha1`, and injected `core-js` modules external for
   npm consumers. The browser IIFE resolves and bundles them.
 - The runtime writes its integration surface to `window.LAUNCH_APP_*` and writes generated tags,
   classes, styles, and the optional fallback mask into the host document.
